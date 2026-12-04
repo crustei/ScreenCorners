@@ -118,14 +118,19 @@ class CornerWindow : Form
         }
     }
 
-    public void SetShown(bool show)
+    bool visible;
+
+    // Only touches the window when something changed. Repeated SetWindowPos/ShowWindow
+    // calls make Windows refresh the mouse pointer, which un-hides it while typing.
+    public void SetShown(bool show, bool reassertTopmost)
     {
         if (!IsHandleCreated) return;
-        if (show)
+        if (show && (!visible || reassertTopmost))
             Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0,
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
-        else
+        else if (!show && visible)
             Native.ShowWindow(Handle, Native.SW_HIDE);
+        visible = show;
     }
 }
 
@@ -170,13 +175,20 @@ class App : ApplicationContext
         Tick();
     }
 
+    IntPtr lastFg;
+
     void Tick()
     {
         var fs = FullscreenScreen();
+        // Re-assert topmost (over the taskbar) only when the foreground window changes,
+        // never on a fixed timer.
+        IntPtr fg = Native.GetForegroundWindow();
+        bool reassert = fg != lastFg;
+        lastFg = fg;
         foreach (var c in corners)
         {
             bool want = enabled && (fs == null || !c.Screen.Bounds.Equals(fs.Value));
-            c.SetShown(want); // also re-asserts topmost over the taskbar
+            c.SetShown(want, reassert);
         }
     }
 
